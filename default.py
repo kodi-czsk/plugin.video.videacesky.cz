@@ -20,152 +20,123 @@
 # *
 # */
 import os
-
-sys.path.append(os.path.join (os.path.dirname(__file__), 'resources', 'lib'))
-import videacesky
+import re
+import sys
 
 import xbmc
-import xbmcvfs
 import xbmcaddon
 import xbmcgui
 import xbmcplugin
+import xbmcvfs
+
 import util
 import xbmcprovider
 import xbmcutil
-import resolver
-
 from provider import ResolveException
 
-__scriptid__ = 'plugin.video.videacesky.cz'
-__scriptname__ = 'videacesky.cz'
-__addon__ = xbmcaddon.Addon(id=__scriptid__)
+__addon__ = xbmcaddon.Addon()
 __language__ = __addon__.getLocalizedString
-__settings__ = __addon__.getSetting
 
-# sys.path.append(os.path.join(__addon__.getAddonInfo('path'), 'resources', 'lib'))
+sys.path.append(os.path.join(__addon__.getAddonInfo('path'), 'resources', 'lib'))
+import videacesky
 
-settings = {'downloads': __addon__.getSetting('downloads'), 'quality': __addon__.getSetting('quality')}
-
-
-def vp8_youtube_filter(stream):
-	# some embedded devices running xbmc doesnt have vp8 support, so we
-	# provide filtering ability for youtube videos
-
-	#======================================================================
-	# 	  5: "240p h263 flv container",
-	#      18: "360p h264 mp4 container | 270 for rtmpe?",
-	#      22: "720p h264 mp4 container",
-	#      26: "???",
-	#      33: "???",
-	#      34: "360p h264 flv container",
-	#      35: "480p h264 flv container",
-	#      37: "1080p h264 mp4 container",
-	#      38: "720p vp8 webm container",
-	#      43: "360p h264 flv container",
-	#      44: "480p vp8 webm container",
-	#      45: "720p vp8 webm container",
-	#      46: "520p vp8 webm stereo",
-	#      59: "480 for rtmpe",
-	#      78: "seems to be around 400 for rtmpe",
-	#      82: "360p h264 stereo",
-	#      83: "240p h264 stereo",
-	#      84: "720p h264 stereo",
-	#      85: "520p h264 stereo",
-	#      100: "360p vp8 webm stereo",
-	#      101: "480p vp8 webm stereo",
-	#      102: "720p vp8 webm stereo",
-	#      120: "hd720",
-	#      121: "hd1080"
-	#======================================================================
-	try:
-		if stream['fmt'] in [38, 44, 45, 46, 100, 101, 102]:
-			return True
-	except KeyError:
-		return False
-	return False
+HANDLE = int(sys.argv[1])
+PART = '#part='
 
 
-class VideaceskyXBMCContentProvider(xbmcprovider.XBMCMultiResolverContentProvider):
-    def play(self, item):
-        stream = self.resolve(item['url'])
-        if type(stream) == type([]):
-            # resolved to mutliple files, we'll feed playlist and play the first one
-            playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
-            playlist.clear()
-            for video in stream:
-                li = xbmcgui.ListItem(label=video['title'], path=video['url'])
-                li.setArt({'icon':'DefaultVideo.png'})
-                if video['subs'] != None and video['subs'] != '':
-                    li.setSubtitles([video['subs']])
-
-                playlist.add(video['url'], li)
-            stream = stream[0]
-        if stream:
-            xbmcutil.reportUsage(self.addon_id, self.addon_id + '/play')
-            if 'headers' in stream.keys():
-                for header in stream['headers']:
-                    stream['url'] += '|%s=%s' % (header, stream['headers'][header])
-            print('Sending %s to player' % stream['url'])
-            li = xbmcgui.ListItem(path=stream['url'])
-            li.setArt({'icon':'DefaultVideo.png'})
-
-            sub = False
-            if xbmcaddon.Addon('xbmc.addon').getAddonInfo('version') > "16":
-                sub = True
-                if stream['subs'] != None and stream['subs'] != '':
-                    li.setSubtitles([stream['subs']])
-
-            xbmcplugin.setResolvedUrl(int(sys.argv[1]), True, li)
-            if sub == False:
-                xbmcutil.load_subtitles(stream['subs'])
-
-    def resolve(self, url):
-        def select_cb(resolved):
-            stream_parts = []
-            stream_parts_dict = {}
-
-            for stream in resolved:
-                if stream['surl'] not in stream_parts_dict:
-                    stream_parts_dict[stream['surl']] = []
-                    stream_parts.append(stream['surl'])
-                if __settings__('filter_vp8') and vp8_youtube_filter(stream):
-                    continue
-                stream_parts_dict[stream['surl']].append(stream)
-
-            if len(stream_parts) == 1:
-                dialog = xbmcgui.Dialog()
-                quality = self.settings['quality'] or '0'
-                resolved = resolver.filter_by_quality(stream_parts_dict[stream_parts[0]], quality)
-                # if user requested something but 'ask me' or filtered result is exactly 1
-                if len(resolved) == 1 or int(quality) > 0:
-                    return resolved[0]
-                opts = ['%s [%s]' % (r['title'], r['quality']) for r in resolved]
-                ret = dialog.select(xbmcutil.__lang__(30005), opts)
-                return resolved[ret]
-
-            dialog = xbmcgui.Dialog()
-            opts = [__language__(30059)]
-            # when there are multiple stream, we let user choose only from best qualities
-            opts = opts + ['%s [%s]' % (stream_parts_dict[p][0]['title'], stream_parts_dict[p][0]['quality']) for p in stream_parts]
-            ret = dialog.select(xbmcutil.__lang__(30005), opts)
-            if ret == 0:
-                # requested to play all streams in given order - so return them all
-                return [stream_parts_dict[p][0] for p in stream_parts]
-            if ret >= 0:
-               return stream_parts_dict[stream_parts[ret-1]][0]
-
-        item = self.provider.video_item()
-        item.update({'url':url})
+class VideaceskyXBMCContentProvider(xbmcprovider.XBMContentProvider):
+    def run(self, params):
         try:
-            return self.provider.resolve(item, select_cb=select_cb)
+            return xbmcprovider.XBMContentProvider.run(self, params)
         except ResolveException as e:
-            self._handle_exc(e)
+            message = str(e)
+            if message.startswith('$'):
+                message = __language__(int(message[1:]))
+            xbmcgui.Dialog().ok(self.provider.name, message)
+            if 'play' in params:
+                xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+            elif 'comments' not in params:
+                xbmcplugin.endOfDirectory(HANDLE, False)
 
-params = util.params()
-if params == {}:
-	xbmcutil.init_usage_reporting(__scriptid__)
-# VideaceskyXBMCContentProvider(videacesky.VideaceskyContentProvider(tmp_dir=xbmc.translatePath(__addon__.getAddonInfo('profile'))), settings, __addon__).run(params)
-original_yt = __settings__('original_yt') == 'true'
-vc = videacesky.VideaceskyContentProvider(original_yt=original_yt, tmp_dir=xbmcvfs.translatePath(__addon__.getAddonInfo('profile')))
+    def run_custom(self, params):
+        if 'comments' in params:
+            self.show_comments(params['comments'])
 
-VideaceskyXBMCContentProvider(vc, settings, __addon__).run(params)
+    def show_comments(self, url):
+        comments = self.provider.comments(url)
+        if not comments:
+            xbmcgui.Dialog().notification(self.provider.name, __language__(30070))
+            return
+        lines = []
+        for level, author, date, up, down, text in comments:
+            # do not let Kodi interpret formatting tags written by users
+            author, text = (re.sub(r'\[(/?[A-Z]+[^\]]*)\]', r'(\1)', value) for value in (author, text))
+            lines.append('%s[B]%s[/B]  %s  +%d/-%d\n%s\n' % ('» ' * level, author, date, up, down, text))
+        xbmcgui.Dialog().textviewer('%s (%d)' % (__language__(30068), len(comments)), '\n'.join(lines))
+
+    def do_search(self, what):
+        if what in ('', '#'):
+            what = xbmcgui.Dialog().input(xbmcutil.__lang__(30003)).strip()
+            if not what:
+                # canceled, do not save it to the search history
+                xbmcplugin.endOfDirectory(HANDLE, False)
+                return
+        xbmcprovider.XBMContentProvider.do_search(self, what)
+
+    def play(self, item):
+        url, _, number = item['url'].partition(PART)
+        parts = self.provider.resolve({'url': url})
+        if number:
+            part = parts[int(number)]
+        elif len(parts) == 1:
+            part = parts[0]
+        else:
+            choice = xbmcgui.Dialog().select(xbmcutil.__lang__(30005),
+                                             [__language__(30059)] + [p['title'] for p in parts])
+            if choice < 0:
+                xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+                return
+            if choice == 0:
+                self.play_all(url, parts)
+                return
+            part = parts[choice - 1]
+        self.play_part(part)
+
+    def play_all(self, url, parts):
+        playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
+        position = playlist.getposition()
+        if 0 <= position < playlist.size() and playlist[position].getPath() == sys.argv[0] + sys.argv[2]:
+            # played from a queue, put the other parts right after this one
+            self.add_parts(playlist, url, parts, 1, position + 1)
+            self.play_part(parts[0])
+            return
+        # Kodi replaces the playlist with the item being resolved, so it has to be started separately
+        xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+        playlist.clear()
+        self.add_parts(playlist, url, parts, 0, 0)
+        xbmc.Player().play(playlist)
+
+    def add_parts(self, playlist, url, parts, first, index):
+        # every part goes through this addon again to get its own subtitles
+        for number, part in enumerate(parts[first:], first):
+            params = self.params()
+            params['play'] = url + PART + str(number)
+            li = xbmcgui.ListItem(part['title'])
+            li.setArt({'thumb': part['img']})
+            li.setProperty('IsPlayable', 'true')
+            playlist.add(xbmcutil._create_plugin_url(params), li, index + number - first)
+
+    def play_part(self, part):
+        li = xbmcgui.ListItem(part['title'], path=part['url'])
+        li.setArt({'thumb': part['img']})
+        subtitles = self.provider.save_subtitles(part)
+        if subtitles:
+            li.setSubtitles(subtitles)
+        xbmcplugin.setResolvedUrl(HANDLE, True, li)
+
+
+xbmcplugin.setContent(HANDLE, 'videos')
+
+settings = {'keep-searches': __addon__.getSetting('keep-searches')}
+provider = videacesky.VideaceskyContentProvider(tmp_dir=xbmcvfs.translatePath(__addon__.getAddonInfo('profile')))
+VideaceskyXBMCContentProvider(provider, settings, __addon__).run(util.params())
