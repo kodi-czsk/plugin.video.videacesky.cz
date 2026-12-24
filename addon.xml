@@ -1,9 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
-<addon id="plugin.video.videacesky.cz" name="videacesky.cz" provider-name="Libor Zoubek" version="1.1.7">
+<addon id="plugin.video.videacesky.cz" name="videacesky.cz" provider-name="Libor Zoubek" version="1.2.0">
   <requires>
     <import addon="xbmc.python" version="3.0.0" />
     <import addon="script.module.stream.resolver" version="1.7.3" />
-    <import addon="script.module.youtube.dl" version="21.417.16"/> <!--https://github.com/nkvoronov/script.module.youtube.dl/tree/vmatrix-->
+    <import addon="plugin.video.youtube" version="7.0.0"/>
   </requires>
   <extension library="default.py" point="xbmc.python.pluginsource" provides="video">
     <provides>video</provides>

@@ -1,3 +1,10 @@
+[B]1.2.0:[/B]
+- přepsáno pro nový web videacesky.cz
+- přehrávání přes doplněk YouTube, youtube-dl už není potřeba
+- titulky z nového webu, i pro videa z více částí
+- žebříčky, nejstarší a náhodná videa, kategorie podle štítků
+- komentáře v kontextové nabídce videa
+- odstraněno stahování a statistiky používání
 [B]1.1.7:[/B]
 - fix of content parsing
 [B]1.1.6:[/B]
